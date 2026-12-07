@@ -1,0 +1,6 @@
+<?php
+/** @var \Digital\JsonLd\Block\Category\JsonLd $block */
+$json = $block->getJsonLd();
+if ($json): ?>
+<script type="application/ld+json"><?= /* @noEscape */ $json ?></script>
+<?php endif; ?>
