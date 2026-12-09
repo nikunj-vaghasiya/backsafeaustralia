@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Digital\CategorySchema\ViewModel;
+namespace Digital\JsonLd\ViewModel;
 
 use Magento\Catalog\Model\Layer\Resolver;
 use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
