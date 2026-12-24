@@ -1,0 +1,170 @@
+<?php
+/**
+ * Hyva version of carousel.phtml (Alpine.js 3, works with both the standard and the CSP Alpine build).
+ * CSP build rule: attributes may only name properties or methods, not contain expressions.
+ *
+ * @var \Backsafe\Testimonials\Block\Carousel $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Hyva\Theme\ViewModel\HyvaCsp|null $hyvaCsp
+ */
+use Backsafe\Testimonials\Model\WidgetParser;
+
+$rows = $block->reviews();
+if (!$rows) { return; }
+$baseId = 'backsafe-testimonials';
+?>
+<section class="bs-testimonials"
+         aria-labelledby="<?= $escaper->escapeHtmlAttr($baseId) ?>-heading"
+         x-data="bsTestimonials"
+         data-page-label="<?= $escaper->escapeHtmlAttr(__('Show testimonial page')) ?>"
+         @resize.window="rebuild">
+    <div class="container">
+        <div class="section-content">
+            <h2 class="text-secondary"><?= $escaper->escapeHtml(__('Customer Testimonials')) ?></h2>
+        </div>
+        <div class="bs-testimonials-wrap">
+            <button type="button" class="bs-testimonials-arrow" x-cloak x-show="hasOverflow" :disabled="atStart" @click="prev"
+                    aria-label="<?= $escaper->escapeHtmlAttr(__('Previous testimonials')) ?>"
+                    aria-controls="<?= $escaper->escapeHtmlAttr($baseId) ?>-list">‹</button>
+            <div class="bs-testimonials-track" id="<?= $escaper->escapeHtmlAttr($baseId) ?>-list"
+                 x-ref="track" @scroll.passive="refresh" tabindex="0" role="region"
+                 aria-label="<?= $escaper->escapeHtmlAttr(__('Customer testimonials, scroll horizontally')) ?>">
+                <?php foreach ($rows as $i => $review): ?>
+                    <?php $rating = (int)($review['rating'] ?? 0); $textId = $baseId . '-text-' . $i; ?>
+                    <article class="bs-testimonials-card">
+                        <div class="bs-testimonials-author">
+                            <span class="bs-testimonials-initial" aria-hidden="true"><?= $escaper->escapeHtml(mb_strtoupper(mb_substr(trim($review['reviewer']), 0, 1))) ?></span>
+                            <div>
+                                <strong><?= $escaper->escapeHtml($review['reviewer']) ?></strong>
+                                <?php if (!empty($review['title'])): ?><div class="bs-testimonials-title"><?= $escaper->escapeHtml($review['title']) ?></div><?php endif; ?>
+                            </div>
+                        </div>
+                        <?php if ($rating >= 1 && $rating <= 5): ?>
+                            <div class="bs-testimonials-stars" role="img" aria-label="<?= $escaper->escapeHtmlAttr(__('%1 out of 5 stars', $rating)) ?>"><?= $escaper->escapeHtml(str_repeat('★', $rating) . str_repeat('☆', 5 - $rating)) ?></div>
+                        <?php endif; ?>
+                        <?php if (trim((string)$review['review_text']) !== ''): ?>
+                            <div x-data="bsTestimonialText"
+                                 data-more="<?= $escaper->escapeHtmlAttr(__('Read more')) ?>"
+                                 data-less="<?= $escaper->escapeHtmlAttr(__('Read less')) ?>">
+                                <blockquote class="bs-testimonials-text" id="<?= $escaper->escapeHtmlAttr($textId) ?>" x-ref="text"><?= $escaper->escapeHtml($review['review_text']) ?></blockquote>
+                                <button type="button" class="bs-testimonials-more" x-cloak x-show="canToggle" x-text="label"
+                                        :aria-expanded="expanded" @click="toggle"
+                                        aria-controls="<?= $escaper->escapeHtmlAttr($textId) ?>"></button>
+                            </div>
+                        <?php endif; ?>
+                        <?php $images = json_decode((string)($review['image_urls'] ?? '[]'), true); ?>
+                        <?php foreach (is_array($images) ? $images : [] as $j => $image): ?>
+                            <?php if (!WidgetParser::safeUrl($image)) { continue; } ?>
+                            <a class="bs-testimonials-source" href="<?= $escaper->escapeUrl($image) ?>" target="_blank" rel="noopener noreferrer"><?= $escaper->escapeHtml(__('Review image %1', (int)$j + 1)) ?></a>
+                        <?php endforeach; ?>
+                        <p class="bs-testimonials-source">
+                            <?php if (!empty($review['source_url']) && WidgetParser::safeUrl($review['source_url'])): ?>
+                                <a href="<?= $escaper->escapeUrl($review['source_url']) ?>" target="_blank" rel="noopener noreferrer"><?= $escaper->escapeHtml(__('%1 review', $review['source'])) ?></a>
+                            <?php else: ?>
+                                <?= $escaper->escapeHtml($review['source'] === 'Inbox' ? __('Customer testimonial') : $review['source']) ?>
+                            <?php endif; ?>
+                        </p>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+            <button type="button" class="bs-testimonials-arrow" x-cloak x-show="hasOverflow" :disabled="atEnd" @click="next"
+                    aria-label="<?= $escaper->escapeHtmlAttr(__('Next testimonials')) ?>"
+                    aria-controls="<?= $escaper->escapeHtmlAttr($baseId) ?>-list">›</button>
+        </div>
+        <div class="bs-testimonials-dots" x-cloak x-show="hasOverflow" role="group"
+             aria-label="<?= $escaper->escapeHtmlAttr(__('Testimonial pages')) ?>">
+            <template x-for="page in pages" :key="page.index">
+                <button type="button" class="bs-testimonials-dot" :data-index="page.index"
+                        :aria-label="page.label" :aria-current="page.current" @click="goToPage"></button>
+            </template>
+        </div>
+    </div>
+</section>
+<script>
+    window.addEventListener('alpine:init', () => {
+        Alpine.data('bsTestimonials', () => ({
+            hasOverflow: false,
+            atStart: true,
+            atEnd: false,
+            active: 0,
+            offsets: [],
+            pages: [],
+            init() {
+                this.rebuild();
+                // Also covers width changes without a window resize, e.g. the arrows appearing.
+                this.observer = new ResizeObserver(() => this.rebuild());
+                this.observer.observe(this.$refs.track);
+            },
+            destroy() {
+                this.observer.disconnect();
+            },
+            rebuild() {
+                const track = this.$refs.track;
+                const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+                const step = track.firstElementChild.getBoundingClientRect().width + gap;
+                if (step <= gap) return; // Not visible yet, nothing to measure.
+                const perPage = Math.max(1, Math.round((track.clientWidth + gap) / step));
+                const limit = Math.max(0, track.scrollWidth - track.clientWidth);
+                const total = Math.ceil(track.querySelectorAll('.bs-testimonials-card').length / perPage);
+                this.offsets = Array.from({length: total}, (_, i) => Math.min(i * perPage * step, limit));
+                this.refresh();
+            },
+            refresh() {
+                const track = this.$refs.track;
+                const limit = Math.max(0, track.scrollWidth - track.clientWidth);
+                const distance = i => Math.abs(this.offsets[i] - track.scrollLeft);
+                this.hasOverflow = limit > 3;
+                this.atStart = track.scrollLeft <= 2;
+                this.atEnd = track.scrollLeft >= limit - 3;
+                this.active = this.offsets.reduce((best, _, i) => distance(i) < distance(best) ? i : best, 0);
+                this.pages = this.offsets.map((_, index) => ({
+                    index,
+                    label: this.$root.dataset.pageLabel + ' ' + (index + 1),
+                    current: index === this.active
+                }));
+            },
+            scrollToPage(index) {
+                const left = this.offsets[Math.max(0, Math.min(index, this.offsets.length - 1))];
+                const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                this.$refs.track.scrollTo({left, behavior: reduced ? 'auto' : 'smooth'});
+            },
+            prev() {
+                this.scrollToPage(this.active - 1);
+            },
+            next() {
+                this.scrollToPage(this.active + 1);
+            },
+            goToPage(event) {
+                this.scrollToPage(Number(event.currentTarget.dataset.index));
+            }
+        }));
+        Alpine.data('bsTestimonialText', () => ({
+            expanded: false,
+            canToggle: false,
+            label: '',
+            init() {
+                this.label = this.$root.dataset.more;
+                this.measure();
+                // Cards get narrower once the arrows appear, so measure again whenever the text box changes.
+                this.observer = new ResizeObserver(() => this.measure());
+                this.observer.observe(this.$refs.text);
+            },
+            destroy() {
+                this.observer.disconnect();
+            },
+            measure() {
+                if (this.expanded) return;
+                const text = this.$refs.text;
+                text.classList.add('bs-collapsed');
+                this.canToggle = text.scrollHeight > text.clientHeight + 2;
+                text.classList.toggle('bs-collapsed', this.canToggle);
+            },
+            toggle() {
+                this.expanded = !this.expanded;
+                this.label = this.expanded ? this.$root.dataset.less : this.$root.dataset.more;
+                this.$refs.text.classList.toggle('bs-collapsed', !this.expanded);
+            }
+        }));
+    }, {once: true});
+</script>
+<?php isset($hyvaCsp) && $hyvaCsp->registerInlineScript(); ?>
