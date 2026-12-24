@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default><backsafe_testimonials><display>
+        <enabled>0</enabled><home_enabled>0</home_enabled><fallback>0</fallback>
+    </display></backsafe_testimonials></default>
+</config>

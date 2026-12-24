@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head><css src="Backsafe_Testimonials::css/manage.css"/><script src="Backsafe_Testimonials::js/manage.js"/></head>
+    <body><referenceContainer name="content">
+        <block class="Backsafe\Testimonials\Block\Adminhtml\Manage" name="backsafe.testimonials.manage" template="Backsafe_Testimonials::manage.phtml"/>
+    </referenceContainer></body>
+</page>

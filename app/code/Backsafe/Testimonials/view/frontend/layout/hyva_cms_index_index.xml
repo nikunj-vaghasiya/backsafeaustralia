@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!-- Hyva adds hyva_* handles automatically when a Hyva theme is active. Other themes ignore this file. -->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <remove src="Backsafe_Testimonials::js/carousel.js"/>
+    </head>
+    <body>
+        <referenceBlock name="backsafe.testimonials.carousel" template="Backsafe_Testimonials::hyva/carousel.phtml"/>
+    </body>
+</page>

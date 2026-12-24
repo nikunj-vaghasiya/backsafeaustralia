@@ -1,0 +1,8 @@
+.backsafe-admin .backsafe-panel { border: 1px solid #ccc; padding: 16px; margin-bottom: 18px; }
+.backsafe-admin .backsafe-panel label { display: block; margin: 8px 0; }
+.backsafe-admin .backsafe-review-text { white-space: pre-wrap; max-width: 95ch; }
+.backsafe-admin .backsafe-imports, .backsafe-admin .backsafe-selectors { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; margin: 15px 0; }
+.backsafe-admin .backsafe-options { border: 1px solid #ccc; max-height: 420px; overflow: auto; padding: 8px; margin-top: 8px; }
+.backsafe-admin .backsafe-options label[hidden] { display: none; }
+.backsafe-admin .backsafe-table-wrap { margin-top: 12px; overflow: auto; }
+.backsafe-admin .backsafe-filter-actions { display:flex; flex-wrap:wrap; gap: 8px; }

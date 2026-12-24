@@ -1,0 +1,52 @@
+<?php
+/** @var \Backsafe\Testimonials\Block\Carousel $block */
+$rows = $block->reviews();
+if (!$rows) { return; }
+$baseId = 'backsafe-testimonials';
+?>
+<section class="bs-testimonials" aria-labelledby="<?= $escaper->escapeHtmlAttr($baseId) ?>-heading" data-bs-testimonials>
+    <h2 id="<?= $escaper->escapeHtmlAttr($baseId) ?>-heading" class="bs-testimonials-heading">
+        <?= $escaper->escapeHtml(__('Customer Testimonials')) ?>
+    </h2>
+    <div class="bs-testimonials-wrap">
+        <button type="button" class="bs-testimonials-arrow" data-bs-prev aria-label="Previous testimonials" aria-controls="<?= $escaper->escapeHtmlAttr($baseId) ?>-list" hidden>‹</button>
+        <div class="bs-testimonials-track" id="<?= $escaper->escapeHtmlAttr($baseId) ?>-list" tabindex="0" role="region" aria-label="Customer testimonials, scroll horizontally">
+            <?php foreach ($rows as $i => $review): ?>
+                <?php $rating = (int)($review['rating'] ?? 0); $textId = $baseId . '-text-' . $i; ?>
+                <article class="bs-testimonials-card">
+                    <div class="bs-testimonials-author">
+                        <span class="bs-testimonials-initial" aria-hidden="true"><?= $escaper->escapeHtml(mb_strtoupper(mb_substr(trim($review['reviewer']),0,1))) ?></span>
+                        <div>
+                            <strong><?= $escaper->escapeHtml($review['reviewer']) ?></strong>
+                            <?php if (!empty($review['title'])): ?><div class="bs-testimonials-title"><?= $escaper->escapeHtml($review['title']) ?></div><?php endif; ?>
+                        </div>
+                    </div>
+                    <?php if ($rating >= 1 && $rating <= 5): ?>
+                        <div class="bs-testimonials-stars" role="img" aria-label="<?= $escaper->escapeHtmlAttr($rating . ' out of 5 stars') ?>"><?= $escaper->escapeHtml(str_repeat('★',$rating) . str_repeat('☆',5-$rating)) ?></div>
+                    <?php endif; ?>
+                    <?php if (trim((string)$review['review_text']) !== ''): ?>
+                        <blockquote class="bs-testimonials-text" id="<?= $escaper->escapeHtmlAttr($textId) ?>" data-bs-text><?= $escaper->escapeHtml($review['review_text']) ?></blockquote>
+                        <button type="button" hidden class="bs-testimonials-more" data-bs-more aria-expanded="false" aria-controls="<?= $escaper->escapeHtmlAttr($textId) ?>">Read more</button>
+                    <?php endif; ?>
+                    <?php
+                    $images = json_decode((string)($review['image_urls'] ?? '[]'),true) ?: [];
+                    if (is_array($images)):
+                        foreach ($images as $j => $image):
+                            if (!\Backsafe\Testimonials\Model\WidgetParser::safeUrl($image)) { continue; }
+                    ?>
+                        <a class="bs-testimonials-source" href="<?= $escaper->escapeUrl($image) ?>" target="_blank" rel="noopener noreferrer">Review image <?= (int)$j + 1 ?></a>
+                    <?php endforeach; endif; ?>
+                    <p class="bs-testimonials-source">
+                        <?php if (!empty($review['source_url']) && \Backsafe\Testimonials\Model\WidgetParser::safeUrl($review['source_url'])): ?>
+                            <a href="<?= $escaper->escapeUrl($review['source_url']) ?>" target="_blank" rel="noopener noreferrer"><?= $escaper->escapeHtml($review['source']) ?> review</a>
+                        <?php else: ?>
+                            <?= $escaper->escapeHtml($review['source'] === 'Inbox' ? 'Customer testimonial' : $review['source']) ?>
+                        <?php endif; ?>
+                    </p>
+                </article>
+            <?php endforeach; ?>
+        </div>
+        <button type="button" class="bs-testimonials-arrow" data-bs-next aria-label="Next testimonials" aria-controls="<?= $escaper->escapeHtmlAttr($baseId) ?>-list" hidden>›</button>
+    </div>
+    <div class="bs-testimonials-dots" data-bs-dots aria-label="Testimonial pages" hidden></div>
+</section>

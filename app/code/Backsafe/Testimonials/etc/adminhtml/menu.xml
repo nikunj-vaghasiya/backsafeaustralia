@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu><add id="Backsafe_Testimonials::manage" title="Backsafe Testimonials" module="Backsafe_Testimonials"
+    sortOrder="95" parent="Magento_Backend::content" action="backsafe_testimonials/reviews/index" resource="Backsafe_Testimonials::manage"/></menu>
+</config>

@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="backsafe_testimonial" resource="default" engine="innodb" comment="Backsafe testimonials">
+        <column xsi:type="varchar" name="review_id" length="128" nullable="false" comment="Testimonial.to ID"/>
+        <column xsi:type="varchar" name="source" length="64" nullable="false" default="Inbox" comment="Source"/>
+        <column xsi:type="varchar" name="reviewer" length="255" nullable="false" comment="Reviewer"/>
+        <column xsi:type="text" name="title" nullable="true" comment="Title or company"/>
+        <column xsi:type="text" name="review_text" nullable="true" comment="Original wording as plain text"/>
+        <column xsi:type="smallint" name="rating" unsigned="true" nullable="true" comment="Original rating"/>
+        <column xsi:type="varchar" name="review_date" length="64" nullable="true" comment="Source review date"/>
+        <column xsi:type="text" name="source_url" nullable="true" comment="Original review URL"/>
+        <column xsi:type="text" name="profile_url" nullable="true" comment="Public profile URL"/>
+        <column xsi:type="text" name="image_urls" nullable="true" comment="JSON of image URLs"/>
+        <column xsi:type="text" name="tags" nullable="true" comment="Source tags"/>
+        <column xsi:type="text" name="consent" nullable="true" comment="Consent evidence"/>
+        <column xsi:type="smallint" name="present" unsigned="true" nullable="false" default="0" comment="Present in last successful widget snapshot"/>
+        <column xsi:type="smallint" name="approved" unsigned="true" nullable="false" default="0" comment="Approved for republication"/>
+        <column xsi:type="int" name="sort_order" unsigned="true" nullable="false" default="9999" comment="Widget order"/>
+        <column xsi:type="timestamp" name="synced_at" nullable="true" comment="Last successful sync UTC"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY"><column name="review_id"/></constraint>
+        <index referenceId="BACKSAFE_TESTIMONIAL_ELIGIBILITY" indexType="btree">
+            <column name="approved"/><column name="present"/><column name="sort_order"/>
+        </index>
+    </table>
+    <table name="backsafe_testimonial_map" resource="default" engine="innodb" comment="Backsafe testimonial page mappings">
+        <column xsi:type="varchar" name="review_id" length="128" nullable="false" comment="Review ID"/>
+        <column xsi:type="varchar" name="target_type" length="16" nullable="false" comment="product or category"/>
+        <column xsi:type="varchar" name="target_key" length="128" nullable="false" comment="Product SKU or category entity ID"/>
+        <column xsi:type="smallint" name="approved" unsigned="true" nullable="false" default="0" comment="Page mapping approved"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="review_id"/><column name="target_type"/><column name="target_key"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="BACKSAFE_TESTIMONIAL_MAP_REVIEW_ID" table="backsafe_testimonial_map"
+            column="review_id" referenceTable="backsafe_testimonial" referenceColumn="review_id" onDelete="CASCADE"/>
+        <index referenceId="BACKSAFE_TESTIMONIAL_MAP_TARGET" indexType="btree">
+            <column name="target_type"/><column name="target_key"/><column name="approved"/>
+        </index>
+    </table>
+</schema>

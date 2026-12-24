@@ -42,3 +42,4 @@ Stack trace:
 #4 /home/customer/www/backsafeaustralia.com.au/public_html/bin/magento(14): require('/home/customer/...')
 #5 {main}
   thrown in /home/customer/www/backsafeaustralia.com.au/public_html/vendor/magento/framework/Autoload/ClassLoaderWrapper.php on line 13
+[24-Dec-2026 01:47:46 UTC] PHP Fatal error:  Access level to Backsafe\Testimonials\Block\Adminhtml\Manage::$formKey must be protected (as in class Magento\Backend\Block\Template) or weaker in /home/customer/www/staging.backsafeaustralia.com.au/public_html/app/code/Backsafe/Testimonials/Block/Adminhtml/Manage.php on line 10

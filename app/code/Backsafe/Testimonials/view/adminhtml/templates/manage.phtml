@@ -1,0 +1,121 @@
+<?php
+/** @var \Backsafe\Testimonials\Block\Adminhtml\Manage $block */
+$selected = $block->selected();
+$settings = $block->settings();
+$rows = $block->rows();
+$lastSync = "";
+$present = 0;
+foreach ($rows as $row) {
+    $lastSync = max($lastSync, (string)($row["synced_at"] ?? ""));
+    $present += (int)$row["present"];
+}
+?>
+<div class="backsafe-admin">
+    <p>Sync pulls the currently published widget records. Review approval and page assignment approval are separate. A review must be approved and present in the latest successful widget snapshot to appear on the storefront.</p>
+    <section class="backsafe-panel">
+        <h2>Display settings</h2>
+        <form method="post" action="<?= $escaper->escapeUrl($block->postUrl('saveSettings')) ?>">
+            <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->formKey()) ?>">
+            <label><input type="checkbox" name="enabled" value="1" <?= $settings->enabled() ? 'checked' : '' ?>> Enable native testimonials on category and product pages (also required for homepage)</label>
+            <label><input type="checkbox" name="home_enabled" value="1" <?= $settings->homepage() ? 'checked' : '' ?>> Enable native homepage slider</label>
+            <label><input type="checkbox" name="fallback" value="1" <?= $settings->fallback() ? 'checked' : '' ?>> Show homepage testimonials on pages without approved, available mapped reviews</label>
+            <button type="submit" class="action-primary">Save display settings</button>
+        </form>
+    </section>
+    <section class="backsafe-panel">
+        <h2>Sync or import reviews</h2>
+        <p>Last successful sync: <?= $escaper->escapeHtml($lastSync ?: "Not run") ?><?= $lastSync ? " UTC" : "" ?>. Present in last snapshot: <?= (int)$present ?>.</p>
+        <form method="post" action="<?= $escaper->escapeUrl($block->postUrl('sync')) ?>">
+            <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->formKey()) ?>">
+            <button type="submit" class="action-primary">Sync reviews now</button>
+            <label><input type="checkbox" name="allow_missing" value="1"> Confirm hiding previously visible IDs missing from this snapshot (only after verifying the live widget)</label>
+        </form>
+        <div class="backsafe-imports">
+            <?php foreach (['inventory'=>'Import review inventory CSV','mapping'=>'Import page mapping CSV'] as $kind => $label): ?>
+                <form method="post" enctype="multipart/form-data" action="<?= $escaper->escapeUrl($block->postUrl('import')) ?>">
+                    <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->formKey()) ?>">
+                    <input type="hidden" name="kind" value="<?= $escaper->escapeHtmlAttr($kind) ?>">
+                    <label><?= $escaper->escapeHtml($label) ?><input type="file" name="csv" accept=".csv,text/csv" required></label>
+                    <button type="submit" class="action-default">Import CSV</button>
+                </form>
+            <?php endforeach; ?>
+        </div>
+    </section>
+    <?php if ($selected): ?>
+        <?php $maps = $block->assignments($selected['review_id']); ?>
+        <section class="backsafe-panel" id="review-editor">
+            <h2>Edit review: <?= $escaper->escapeHtml($selected['reviewer']) ?></h2>
+            <p><?= $escaper->escapeHtml($selected['source']) ?> | <?= $escaper->escapeHtml($selected['title'] ?? '') ?> | <?= $escaper->escapeHtml($selected['review_date'] ?? '') ?></p>
+            <p class="backsafe-review-text"><?= $escaper->escapeHtml($selected['review_text'] ?? '') ?></p>
+            <p>Source ID: <?= $escaper->escapeHtml($selected['review_id']) ?>. Present in widget: <?= (int)$selected['present'] ? 'Yes' : 'No' ?>. Consent: <?= $escaper->escapeHtml($selected['consent'] ?: 'Not recorded') ?>.</p>
+            <?php if (!empty($selected['source_url'])): ?>
+                <p><a href="<?= $escaper->escapeUrl($selected['source_url']) ?>" target="_blank" rel="noopener noreferrer">Open original review</a></p>
+            <?php endif; ?>
+            <form method="post" action="<?= $escaper->escapeUrl($block->postUrl('saveReview')) ?>">
+                <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->formKey()) ?>">
+                <input type="hidden" name="review_id" value="<?= $escaper->escapeHtmlAttr($selected['review_id']) ?>">
+                <label><input type="checkbox" name="approved" value="1" <?= (int)$selected['approved'] ? 'checked' : '' ?>> Approve review for republication (confirm permissions first)</label>
+                <div class="backsafe-selectors">
+                    <?php foreach (['category'=>['Categories','categories',$block->categoryOptions()],'product'=>['Products','products',$block->productOptions()]] as $type=>$data): ?>
+                        <?php
+                        [$label,$field,$options] = $data;
+                        foreach ($maps[$type] as $key=>$approved) {
+                            if (!isset($options[$key])) { $options[$key] = 'Previously mapped; currently unavailable (' . $key . ')'; }
+                        }
+                        ?>
+                        <div data-backsafe-selector>
+                            <h3><?= $escaper->escapeHtml($label) ?></h3>
+                            <label>Search <?= $escaper->escapeHtml(strtolower($label)) ?><input class="admin__control-text" type="search" data-filter></label>
+                            <div class="backsafe-filter-actions">
+                                <button class="action-default" type="button" data-select-visible>Select visible</button>
+                                <button class="action-default" type="button" data-clear-visible>Clear visible</button>
+                            </div>
+                            <div class="backsafe-options">
+                                <?php foreach ($options as $key=>$name): ?>
+                                    <label data-option>
+                                        <input type="checkbox" name="<?= $escaper->escapeHtmlAttr($field) ?>[]" value="<?= $escaper->escapeHtmlAttr((string)$key) ?>" <?= array_key_exists($key,$maps[$type]) ? 'checked' : '' ?>>
+                                        <?= $escaper->escapeHtml($name) ?>
+                                        <?php if (array_key_exists($key,$maps[$type])): ?>
+                                            <strong><?= $maps[$type][$key] ? '(Approved)' : '(Draft)' ?></strong>
+                                        <?php endif; ?>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <label><input type="checkbox" name="approve_mappings" value="1"> Approve all selected page assignments (only after checking relevance; new assignments otherwise remain draft)</label>
+                <button type="submit" class="action-primary">Save review and assignments</button>
+                <a class="action-default" href="<?= $escaper->escapeUrl($block->postUrl('index')) ?>">Back to list</a>
+            </form>
+        </section>
+    <?php endif; ?>
+    <section class="backsafe-panel">
+        <h2>Reviews (<?= (int)count($rows) ?>)</h2>
+        <form method="post" action="<?= $escaper->escapeUrl($block->postUrl('bulkApproval')) ?>">
+            <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->formKey()) ?>">
+            <p>Bulk publication approval does not approve page assignments. Select reviews only after permission has been confirmed.</p>
+            <button type="submit" name="approval_action" value="approve" class="action-primary">Approve selected reviews</button>
+            <button type="submit" name="approval_action" value="revoke" class="action-default">Revoke selected approvals</button>
+            <div class="backsafe-table-wrap">
+            <table class="data-grid">
+                <thead><tr><th scope="col">Select</th><th scope="col">Reviewer</th><th scope="col">Source</th><th scope="col">Rating</th><th scope="col">In widget</th><th scope="col">Publication approved</th><th scope="col">Page assignments</th><th scope="col">Action</th></tr></thead>
+                <tbody>
+                <?php foreach ($rows as $row): ?>
+                    <tr>
+                        <td><input type="checkbox" name="review_ids[]" value="<?= $escaper->escapeHtmlAttr($row['review_id']) ?>" aria-label="<?= $escaper->escapeHtmlAttr('Select ' . $row['reviewer']) ?>"></td>
+                        <td><?= $escaper->escapeHtml($row['reviewer']) ?></td>
+                        <td><?= $escaper->escapeHtml($row['source']) ?></td>
+                        <td><?= $row['rating'] === null ? 'Not supplied' : (int)$row['rating'] ?></td>
+                        <td><?= (int)$row['present'] ? 'Yes' : 'No' ?></td>
+                        <td><?= (int)$row['approved'] ? 'Yes' : 'Pending' ?></td>
+                        <td><?= (int)$row['mapping_count'] ?></td>
+                        <td><a href="<?= $escaper->escapeUrl($block->getUrl('backsafe_testimonials/reviews/index',['review_id'=>$row['review_id']])) ?>#review-editor">Edit / map pages</a></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            </div>
+        </form>
+    </section>
+</div>
