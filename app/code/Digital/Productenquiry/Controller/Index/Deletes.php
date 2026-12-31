@@ -27,6 +27,7 @@ class Deletes extends \Magento\Framework\App\Action\Action
 
     public function execute()
     {
+        $result = $this->_urlBuilder->getUrl();
         $enquiryid = $this->getRequest()->getParam('products');
 
         if ($this->_checkoutSession->getEnquiryQuote()) {
