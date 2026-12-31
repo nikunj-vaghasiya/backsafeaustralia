@@ -1,0 +1,277 @@
+<?php
+/**
+ * disk-alert.php - email an alert when disk usage exceeds a limit.
+ *
+ * Lives in <magento root>/pub/disk-alert/ and sends through Magento, using the
+ * store's own email header, footer, sender and mail (SMTP) settings.
+ * If Magento cannot send, a plain email goes out through PHP mail() instead.
+ *
+ * Usage:
+ *   php disk-alert.php           check disks and email if any is over the limit
+ *   php disk-alert.php --test    send a test email with current usage, then exit
+ */
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
+// ---- Settings --------------------------------------------------------------
+$threshold   = 80;                              // alert when usage is above this %
+$mailTo      = ['test55.23digital@gmail.com'];  // one or more addresses
+$sender      = 'general';                       // Magento sender: general, sales, support, custom1, custom2
+$storeId     = null;                            // null = default store view, or a store ID
+$paths       = [__DIR__];                       // one path per disk
+$repeatHours = 6;                               // wait before repeating the same alert
+$backupFrom  = 'info@23digital-prod3.com';      // sender for the plain backup email
+// ----------------------------------------------------------------------------
+
+$magentoRoot = dirname(__DIR__, 2);
+$stateFile   = $magentoRoot . '/var/disk-alert.state';
+
+function warn(string $message): void
+{
+    fwrite(STDERR, "disk-alert: $message\n");
+}
+
+function fail(string $message): void
+{
+    warn($message);
+    exit(1);
+}
+
+function gb(float $bytes): string
+{
+    return number_format($bytes / 1024 ** 3, 1) . ' GB';
+}
+
+/** Send through Magento with the store's email header and footer. */
+function sendWithMagento(
+    string $root,
+    array $to,
+    string $sender,
+    ?int $storeId,
+    string $subject,
+    string $intro,
+    array $disks
+): void {
+    if (!is_file($root . '/app/bootstrap.php')) {
+        throw new RuntimeException("Magento not found in $root");
+    }
+    require_once $root . '/app/bootstrap.php';
+
+    // custom_entry_point keeps this script's file name out of the links in the email.
+    $params = ['custom_entry_point' => true] + $_SERVER;
+    $om = \Magento\Framework\App\Bootstrap::create(BP, $params)->getObjectManager();
+    $om->get(\Magento\Framework\App\State::class)->setAreaCode('frontend');
+    $om->configure(
+        $om->get(\Magento\Framework\App\ObjectManager\ConfigLoader::class)->load('frontend')
+    );
+
+    $stores = $om->get(\Magento\Store\Model\StoreManagerInterface::class);
+    $storeId = $storeId ?? (int) $stores->getDefaultStoreView()->getId();
+    $stores->setCurrentStore($storeId);
+
+    $config = $om->get(\Magento\Framework\App\Config\ScopeConfigInterface::class);
+    if ($config->isSetFlag('system/smtp/disable', 'store', $storeId)) {
+        throw new RuntimeException('email sending is disabled in Magento '
+            . '(Stores > Configuration > Advanced > System > Mail Sending Settings)');
+    }
+
+    $timezone = $config->getValue('general/locale/timezone', 'store', $storeId) ?: 'UTC';
+    $checked  = (new DateTime('now', new DateTimeZone($timezone)))->format('j M Y, g:i a T');
+
+    $cell = 'padding:8px 10px;border:1px solid #ddd;text-align:left;';
+    $rows = '';
+    foreach ($disks as $disk) {
+        $rows .= '<tr>';
+        foreach ([$disk['path'], $disk['used'], $disk['free'], $disk['total']] as $value) {
+            $rows .= "<td style=\"$cell\">" . htmlspecialchars($value) . '</td>';
+        }
+        $rows .= '</tr>';
+    }
+
+    $html = '{{template config_path="design/email/header_template"}}'
+        . '<p><strong>{{var heading}}</strong></p>'
+        . '<p>{{var intro}}</p>'
+        . '<table width="100%" style="border-collapse:collapse;margin:15px 0;">'
+        . "<tr><th style=\"$cell\">Location</th><th style=\"$cell\">Used</th>"
+        . "<th style=\"$cell\">Free</th><th style=\"$cell\">Total</th></tr>"
+        . '{{var rows|raw}}</table>'
+        . '<p>Checked: {{var checked}}</p>'
+        . '{{template config_path="design/email/footer_template"}}';
+
+    $email = $om->create(\Magento\Email\Model\Template::class);
+    $email->setTemplateType(\Magento\Framework\App\TemplateTypesInterface::TYPE_HTML);
+    $email->setTemplateText($html);
+
+    // Lets Magento's mail builder use the HTML above without a registered template.
+    $template = new class ($email, $subject) implements \Magento\Framework\Mail\TemplateInterface {
+        private $email;
+        private $subject;
+        private $vars = [];
+
+        public function __construct($email, string $subject)
+        {
+            $this->email = $email;
+            $this->subject = $subject;
+        }
+
+        public function processTemplate()
+        {
+            $this->email->setUseAbsoluteLinks(true);
+            return $this->email->getProcessedTemplate($this->vars);
+        }
+
+        public function getSubject()
+        {
+            return $this->subject;
+        }
+
+        public function setVars(array $vars)
+        {
+            $this->vars = $vars;
+            return $this;
+        }
+
+        public function setOptions(array $options)
+        {
+            $this->email->setDesignConfig($options);
+            return $this;
+        }
+
+        public function isPlain()
+        {
+            return false;
+        }
+
+        public function getType()
+        {
+            return \Magento\Framework\App\TemplateTypesInterface::TYPE_HTML;
+        }
+    };
+
+    $factory = new class ($template) implements \Magento\Framework\Mail\Template\FactoryInterface {
+        private $template;
+
+        public function __construct($template)
+        {
+            $this->template = $template;
+        }
+
+        public function get($identifier, $namespace = null)
+        {
+            return $this->template;
+        }
+    };
+
+    $builder = $om->create(
+        \Magento\Framework\Mail\Template\TransportBuilder::class,
+        ['templateFactory' => $factory]
+    );
+    $builder->setTemplateIdentifier('disk_alert')
+        ->setTemplateOptions(['area' => 'frontend', 'store' => $storeId])
+        ->setTemplateVars([
+            'heading' => $subject,
+            'intro'   => $intro,
+            'rows'    => $rows,
+            'checked' => $checked,
+        ])
+        ->setFromByScope($sender, $storeId);
+    foreach ($to as $address) {
+        $builder->addTo($address);
+    }
+    $builder->getTransport()->sendMessage();
+}
+
+/** Plain backup email, so an alert still goes out if Magento is broken. */
+function sendPlain(array $to, string $from, string $subject, string $body): bool
+{
+    $headers = ['Content-Type' => 'text/plain; charset=UTF-8'];
+    if ($from !== '') {
+        $headers['From'] = $from;
+    }
+    return mail(implode(', ', $to), $subject, $body, $headers, $from !== '' ? "-f$from" : '');
+}
+
+$host   = gethostname() ?: 'unknown host';
+$isTest = in_array('--test', $argv, true);
+$all    = [];
+$over   = [];
+$errors = 0;
+
+foreach ($paths as $path) {
+    $total = @disk_total_space($path);
+    $free  = @disk_free_space($path);
+    if (!$total || $free === false) {
+        warn("cannot read disk usage for $path");
+        $errors++;
+        continue;
+    }
+    $percent = ($total - $free) / $total * 100;
+    $all[$path] = [
+        'path'  => $path,
+        'used'  => sprintf('%.1f%%', $percent),
+        'free'  => gb($free),
+        'total' => gb($total),
+    ];
+    if ($percent > $threshold) {
+        $over[$path] = $all[$path];
+    }
+}
+if (!$all) {
+    fail('no disks could be checked');
+}
+
+$current = implode("\n", array_keys($over));
+
+if (!$isTest) {
+    // Everything is under the limit: forget past alerts so the next one sends at once.
+    if (!$over) {
+        if (is_file($stateFile)) {
+            unlink($stateFile);
+        }
+        exit($errors ? 1 : 0);
+    }
+    // Same disks already reported recently: stay quiet.
+    if (is_file($stateFile)
+        && file_get_contents($stateFile) === $current
+        && time() - filemtime($stateFile) < $repeatHours * 3600
+    ) {
+        exit($errors ? 1 : 0);
+    }
+}
+
+$disks   = $isTest ? $all : $over;
+$subject = $isTest ? "[TEST] Disk alert on $host" : "[ALERT] Disk usage above $threshold% on $host";
+$intro   = $isTest
+    ? "This is a test email. Alerts are sent when disk usage goes above $threshold%."
+    : "Disk usage has gone above the $threshold% limit. Please free up some space or increase the storage.";
+
+try {
+    sendWithMagento($magentoRoot, $mailTo, $sender, $storeId, $subject, $intro, $disks);
+    $sentBy = 'Magento, with the store header and footer';
+} catch (Throwable $e) {
+    warn('Magento could not send: ' . $e->getMessage());
+    $lines = '';
+    foreach ($disks as $disk) {
+        $lines .= "{$disk['path']}: {$disk['used']} used ({$disk['free']} free of {$disk['total']})\n";
+    }
+    if (!sendPlain($mailTo, $backupFrom, $subject, "$intro\n\n$lines")) {
+        fail('the plain backup email failed too');
+    }
+    $sentBy = 'PHP mail(), as a plain backup email';
+}
+
+if ($isTest) {
+    echo 'Test email for ' . implode(', ', $mailTo) . " handed over by $sentBy\n";
+    exit(0);
+}
+
+// Recorded only after a successful send, so a failed email is retried next run.
+if (@file_put_contents($stateFile, $current) === false) {
+    fail("cannot write $stateFile, so alerts will repeat on every run");
+}
+exit($errors ? 1 : 0);

@@ -24,7 +24,8 @@ class Decreases extends \Magento\Framework\App\Action\Action
         $this->_urlBuilder = $urlBuilder;
     }
     public function execute()
-    {
+    {   
+        $result = $this->_urlBuilder->getUrl();
         $enquiryid = $this->getRequest()->getParam('products');
         if ($this->_checkoutSession->getEnquiryQuote()) {
             $newQuoteProductsArray = $this->_checkoutSession->getEnquiryQuote();
